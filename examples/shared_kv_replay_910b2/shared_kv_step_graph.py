@@ -9,10 +9,17 @@ from dataclasses import dataclass
 from functools import wraps
 from time import perf_counter
 from types import MethodType
+from typing import Protocol
 
 import torch
 from masked_shared_prefix_910b2 import masked_fia
 from shared_prefix_910b2 import HEAD_DIM, PAGE_SIZE
+
+
+class ReplayGraph(Protocol):
+    def replay(self) -> None: ...
+
+    def reset(self) -> None: ...
 
 
 def capture_decode_graph(operation, capture_stream, pool):
@@ -46,7 +53,7 @@ class DecodeGraph:
     suffix_offsets: torch.Tensor
     other_suffix_lanes: torch.Tensor
     suffix_page_offsets: torch.Tensor
-    graph: object = None
+    graph: ReplayGraph | None = None
     output: torch.Tensor | None = None
 
     @classmethod
@@ -132,7 +139,7 @@ class SingletonFiaGraph:
     token_offsets: torch.Tensor
     page_table: torch.Tensor
     mask: torch.Tensor
-    graph: object = None
+    graph: ReplayGraph | None = None
     output: torch.Tensor | None = None
 
     @classmethod
@@ -208,8 +215,8 @@ def install_step_graph(
     capture_allowed = True
 
     current_prefix = ContextVar("step_graph_prefix", default=0)
-    capturing = ContextVar("step_graph_attention", default=None)
-    graphs = OrderedDict()
+    capturing: ContextVar[DecodeGraph | SingletonFiaGraph | None] = ContextVar("step_graph_attention", default=None)
+    graphs: OrderedDict[tuple, DecodeGraph | SingletonFiaGraph] = OrderedDict()
     capture_stream = torch.npu.Stream()
     # Shape graphs replay serially on the runner stream. Give them one pool;
     # a separate expandable segment per capture exhausts NPU virtual space.
@@ -343,7 +350,7 @@ def install_step_graph(
                 entry = SingletonFiaGraph.allocate(input_ids, positions, slots, table, prefix_pages)
             else:
                 entry = DecodeGraph.allocate(input_ids, positions, slots, table, prefix_pages, suffix_pages)
-        if singleton:
+        if isinstance(entry, SingletonFiaGraph):
             entry.refresh(input_ids, positions, slots, table, lengths[0])
         else:
             entry.refresh(input_ids, positions, slots, table, shared, suffix_lengths)
@@ -369,6 +376,8 @@ def install_step_graph(
             if len(graphs) == graph_limit:
                 torch.npu.current_stream().synchronize()
                 _, evicted = graphs.popitem(last=False)
+                if evicted.graph is None:
+                    raise RuntimeError("Evicted an uncaptured graph")
                 evicted.graph.reset()
                 del evicted
                 counters["graph_evictions"] += 1
@@ -378,6 +387,8 @@ def install_step_graph(
             counters["capture_ms"] += (perf_counter() - capture_start) * 1000
         graphs.move_to_end(shape)
         replay_start = perf_counter()
+        if entry.graph is None:
+            raise RuntimeError("Cannot replay an uncaptured graph")
         entry.graph.replay()
         counters["replay_submit_ms"] += (perf_counter() - replay_start) * 1000
         if verify:

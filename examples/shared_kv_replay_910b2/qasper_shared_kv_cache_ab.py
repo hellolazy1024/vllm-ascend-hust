@@ -181,10 +181,10 @@ def summarize(rows):
             "singleton_replays": sum(row["candidate"].get("singleton_replays", 0) for row in arm),
         }
     for metrics in summary.values():
-        for arm in ("native", "previous", "prewarmed", "wide"):
-            if arm in summary:
-                metrics[f"relative_throughput_vs_{arm}"] = metrics["tok_per_s"] / summary[arm]["tok_per_s"]
-                metrics[f"relative_p95_vs_{arm}"] = metrics["p95_ms"] / summary[arm]["p95_ms"]
+        for reference in ("native", "previous", "prewarmed", "wide"):
+            if reference in summary:
+                metrics[f"relative_throughput_vs_{reference}"] = metrics["tok_per_s"] / summary[reference]["tok_per_s"]
+                metrics[f"relative_p95_vs_{reference}"] = metrics["p95_ms"] / summary[reference]["p95_ms"]
     return summary
 
 
@@ -238,6 +238,7 @@ def main():
     runner = llm.llm_engine.engine_core.engine_core.model_executor.driver_worker.worker.model_runner
     warm_params = SamplingParams(temperature=0, max_tokens=1, ignore_eos=True, detokenize=False)
     params = SamplingParams(temperature=0, max_tokens=32, ignore_eos=True, detokenize=False)
+    arms: tuple[str, ...]
     if args.single_tail:
         arms = ("wide", "singleton")
     elif args.extend_tail:
@@ -248,7 +249,15 @@ def main():
         arms = ("native", "previous", "bucketed", "prewarmed")
     policies = make_policies(runner, arms)
     startup_prewarm = {
-        arm: prewarm(llm, warm_params, torch.npu.memory_reserved(), *policies[arm], caps, singleton=arm == "singleton")
+        arm: prewarm(
+            llm,
+            warm_params,
+            torch.npu.memory_reserved(),
+            policies[arm][0],
+            policies[arm][1],
+            token_counts=caps,
+            singleton=arm == "singleton",
+        )
         for arm, caps in (("prewarmed", TOKEN_COUNTS), ("wide", WIDE_TOKEN_COUNTS), ("singleton", WIDE_TOKEN_COUNTS))
         if arm in arms
     }
@@ -307,6 +316,7 @@ def main():
             for a, b in zip(wide_rows[row["paper"], row["repeat"]]["requests"], row["requests"], strict=True)
         )
     if not args.full:
+        candidates: tuple[str, ...]
         if args.single_tail:
             reference, candidates = "wide", ("singleton",)
         elif args.extend_tail:

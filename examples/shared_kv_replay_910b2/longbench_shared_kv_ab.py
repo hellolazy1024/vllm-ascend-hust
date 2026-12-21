@@ -154,7 +154,13 @@ def main():
     policies = make_policies(runner, ARMS)
     setup = {
         arm: prewarm(
-            llm, warm, torch.npu.memory_reserved(), *policies[arm], WIDE_TOKEN_COUNTS, singleton=arm == "singleton"
+            llm,
+            warm,
+            torch.npu.memory_reserved(),
+            policies[arm][0],
+            policies[arm][1],
+            token_counts=WIDE_TOKEN_COUNTS,
+            singleton=arm == "singleton",
         )
         for arm in ARMS
     }
