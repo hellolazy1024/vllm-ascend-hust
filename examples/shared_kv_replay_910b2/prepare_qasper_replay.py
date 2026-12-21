@@ -11,6 +11,13 @@ from transformers import AutoTokenizer
 ARCHIVE_HASH = "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
 
 
+def open_member(archive: tarfile.TarFile, name: str):
+    member = archive.extractfile(name)
+    if member is None:
+        raise ValueError(f"Expected a file in QASPER archive: {name}")
+    return member
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
@@ -19,12 +26,12 @@ def main():
     args = parser.parse_args()
     if hashlib.sha256(args.archive.read_bytes()).hexdigest() != ARCHIVE_HASH:
         raise ValueError("QASPER v0.3 test archive SHA-256 mismatch")
-    with tarfile.open(args.archive, "r:gz") as archive, archive.extractfile("qasper-test-v0.3.json") as test_file:
+    with tarfile.open(args.archive, "r:gz") as archive, open_member(archive, "qasper-test-v0.3.json") as test_file:
         papers = json.load(test_file)
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     question_count = 0
     max_prompt = 0
-    coverage = {}
+    coverage: dict[str, int] = {}
     with args.output.open("w", encoding="utf-8") as output:
         for paper_id, paper in papers.items():
             sections = [

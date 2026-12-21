@@ -180,7 +180,8 @@ class DynamicSuffixReplay:
                     self._capture_suffix()
                 prefix = plan.prefix(query, key, value)
                 main_stream.wait_stream(self.suffix_stream)
-            self.output = merge_attention_native(*prefix, *self.suffix)
+            prefix_output, prefix_lse = prefix
+            self.output = merge_attention_native(prefix_output, prefix_lse, *self.suffix)
 
     def _capture_suffix(self):
         stream = torch.npu.current_stream()
@@ -214,7 +215,7 @@ class DynamicSuffixReplay:
 
 
 def time_replays(replays, iterations, repeats):
-    samples = {name: [] for name in replays}
+    samples: dict[str, list[tuple[float, float]]] = {name: [] for name in replays}
     for replay in replays.values():
         for _ in range(5):
             replay()
@@ -314,7 +315,7 @@ def run_case(batch_size, prefix_length, suffix_length, q_heads, kv_heads, iterat
         operations["shared_prefix_concurrent"] = lambda: candidate.on_two_streams(query, key, value, suffix_stream)
     captured = {name: graph_replay(op) for name, op in operations.items()}
     replays = {name: pair[0].replay for name, pair in captured.items()}
-    errors = {}
+    errors: dict[str, float] = {}
     for step in range(2):
         # Keep captured addresses stable while changing Q and the page mappings.
         if step:

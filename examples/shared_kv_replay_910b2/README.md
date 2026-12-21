@@ -21,7 +21,7 @@ python3 shared_prefix_910b2.py --batches 4 8 --prefixes 4096 16384 --iterations 
 python3 masked_shared_prefix_910b2.py --iterations 30
 ```
 
-The replay checks change the physical page table and sequence lengths while keeping the captured graph. The two microbenchmarks compare attention outputs against the paged FIA path. [Operator and replay results](results/operator-validation.json)
+The replay checks change the physical page table and sequence lengths while keeping the captured graph. The two microbenchmarks compare attention outputs against the paged FIA path. [Operator and replay results](https://github.com/vLLM-HUST/llm-workloads-and-benchmarks/blob/375cd559058433161fe3c14bfea4fd2eb7115f75/reports/shared-kv-replay-20261221/operator-validation.json)
 
 For an engine-level replay, set `VLLM_ENABLE_V1_MULTIPROCESSING=0`. The QASPER script takes the original test archive, the prepared prompts and, for historical comparisons, the baseline replay files. For the singleton comparison, the last two historical input arguments are unused and can point to the prepared prompts.
 
@@ -38,4 +38,4 @@ Split the resulting rows by `arm` before running `score_qasper_replay.py`. The L
 python3 longbench_shared_kv_ab.py data.zip dataset2prompt.json longbench.jsonl
 ```
 
-The capped singleton comparison reduced QASPER batch P95 from 362.6 to 351.1 ms and improved generation throughput by 4.5% with equal Answer F1. These replays use a fixed 32-token generation budget. On LongBench, MultiFieldQA-en throughput increased by 31.9%, while Answer F1 decreased by 0.28 percentage points. [QASPER results](results/qasper-singleton.json) · [LongBench results](results/longbench.json)
+See the [benchmark archive](https://github.com/vLLM-HUST/llm-workloads-and-benchmarks/tree/375cd559058433161fe3c14bfea4fd2eb7115f75/reports/shared-kv-replay-20261221) for the QASPER and LongBench comparisons, quality regressions, original JSON files and offline verification. The historical measurements apply only to the pinned runtime and original example revision. Revalidate the current code before drawing performance or quality conclusions.

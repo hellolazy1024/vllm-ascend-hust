@@ -5,8 +5,9 @@ import hashlib
 import json
 import tarfile
 from pathlib import Path
+from typing import Any
 
-from prepare_qasper_replay import ARCHIVE_HASH
+from prepare_qasper_replay import ARCHIVE_HASH, open_member
 from transformers import AutoTokenizer, GenerationConfig
 
 
@@ -19,10 +20,10 @@ def main():
     if hashlib.sha256(args.archive.read_bytes()).hexdigest() != ARCHIVE_HASH:
         raise ValueError("QASPER v0.3 test archive SHA-256 mismatch")
     with tarfile.open(args.archive, "r:gz") as archive:
-        with archive.extractfile("qasper-test-v0.3.json") as file:
+        with open_member(archive, "qasper-test-v0.3.json") as file:
             data = json.load(file)
-        with archive.extractfile("qasper_evaluator.py") as file:
-            evaluator = {"__name__": "qasper_publisher_evaluator"}
+        with open_member(archive, "qasper_evaluator.py") as file:
+            evaluator: dict[str, Any] = {"__name__": "qasper_publisher_evaluator"}
             exec(compile(file.read(), "qasper_evaluator.py", "exec"), evaluator)
 
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
